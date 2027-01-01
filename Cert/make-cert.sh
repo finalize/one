@@ -25,6 +25,8 @@ set -e
 # 名前を変えるには作り直すしかなく、作り直すと配った版を受け取った人全員が
 # 許可を与え直すことになる（release.sh の CERT_ROOT）。名前は見た目だけなので残した。
 NAME="LR Code Signing"
+# Homebrew の OpenSSL 3 以降が作る PKCS#12 は形式が新しく、security import が「wrong password?」で断る。
+OPENSSL=/usr/bin/openssl
 
 if security find-identity -p codesigning 2>/dev/null | grep -q "$NAME"; then
   echo "すでにある: $NAME"
@@ -52,13 +54,13 @@ extendedKeyUsage = critical,codeSigning
 subjectKeyIdentifier = hash
 CNF
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+"$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -keyout "$work/key.pem" -out "$work/cert.pem" -config "$work/req.cnf" 2>/dev/null
 
 # 空パスワードの PKCS#12 は macOS の security import が受け付けないので、
 # 使い捨てのパスワードを付けて渡す。
-pw=$(openssl rand -hex 16)
-openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
+pw=$("$OPENSSL" rand -hex 16)
+"$OPENSSL" pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
   -out "$work/id.p12" -passout "pass:$pw" -name "$NAME" 2>/dev/null
 
 # -A はこの鍵をどのアプリからも使えるようにする指定。これが無いと
@@ -70,4 +72,4 @@ echo "作った:"
 security find-identity -p codesigning | grep "$NAME"
 echo
 echo "CSSMERR_TP_NOT_TRUSTED と出るのは正常。信頼設定を入れていないだけで、"
-echo "codesign は信頼されていない自己署名の identity でも署名できる。
+echo "codesign は信頼されていない自己署名の identity でも署名できる。"
