@@ -91,6 +91,7 @@ final class CalendarController {
 
     func show(below anchor: NSRect, on screen: NSScreen) {
         model.prepareToShow()
+        habits.startOpening()
         let margin: CGFloat = 6
         let frame = PanelPlacement.frame(
             size: fittingSize(maxHeight: screen.visibleFrame.height - margin * 2),
@@ -105,11 +106,11 @@ final class CalendarController {
         outsideClicks.isActive = true
     }
 
-    /// 習慣の数で高さが変わるので、開くたびに測る。低い画面では、下が切れないところまで習慣の行を減らす。
+    /// 習慣の数で高さが変わるので、開くたびに測る。低い画面では、下が切れないところまで習慣の欄を縮める。
     private func fittingSize(maxHeight: CGFloat) -> NSSize {
         var size = NSSize.zero
-        for rows in stride(from: HabitModel.maxRows, through: 1, by: -1) {
-            habits.prepareToShow(maxRows: rows)
+        for layout in HabitModel.Layout.candidates {
+            habits.lay(out: layout)
             // 先に並べ直させないと、前に開いたときの高さが返る。
             content.layoutSubtreeIfNeeded()
             size = content.fittingSize

@@ -19,7 +19,7 @@
 #    CLI が出す1行を文字列で渡すので、claude も codex も、ネットも要らない。
 # 8. トラックパッドの端をなぞる判定（EdgeSlideTracker）。
 #    指の位置を並べて渡すので、トラックパッドも音量も要らない。
-# 9. 習慣の判定と保存（Habit / HabitStore）。
+# 9. 習慣の判定・タイルの並び・保存（Habit / HabitTiles / HabitStore）。
 #    今日も時間帯も引数で渡し、保存は一時フォルダにするので、時計も本物の記録も要らない。
 #
 # それぞれ @main を持つ別の実行ファイルにする。1つにまとめると入口がいくつもできてしまう。
@@ -36,7 +36,7 @@ swiftc -o "$out/calendar" One/Calendar/CalendarGrid.swift Tests/CalendarGridTest
 swiftc -o "$out/monitor" One/Monitor/Monitor.swift Tests/MonitorTests.swift
 swiftc -o "$out/usage" One/Monitor/Monitor.swift One/Monitor/UsageLimits.swift Tests/UsageLimitsTests.swift
 swiftc -o "$out/edge" One/Trackpad/EdgeSlide.swift Tests/EdgeSlideTests.swift
-swiftc -o "$out/habit" One/Habits/Habit.swift One/Habits/HabitStore.swift Tests/HabitTests.swift
+swiftc -o "$out/habit" One/Habits/Habit.swift One/Habits/HabitTiles.swift One/Habits/HabitStore.swift Tests/HabitTests.swift
 
 # どれかが落ちても、ほかの結果も見えるように全部走らせてから終える。
 status=0

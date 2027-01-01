@@ -12,12 +12,16 @@ struct CalendarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            MonthGrid(model: model, habits: habits)
+            MonthGrid(model: model)
             Divider()
             Text(model.selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)))
                 .font(.subheadline.weight(.semibold))
             if habits.rows > 0 {
-                HabitList(habits: habits, day: model.habitDay(model.selectedDay), today: model.habitDay(model.today))
+                let day = model.habitDay(model.selectedDay), today = model.habitDay(model.today)
+                HabitList(habits: habits, day: day, today: today)
+                if habits.showsTiles {
+                    HabitGraph(habits: habits, day: day, today: today, firstWeekday: model.calendar.firstWeekday) { model.select($0) }
+                }
                 Divider()
             }
             DayEvents(model: model)
@@ -68,7 +72,6 @@ struct CalendarView: View {
 
 private struct MonthGrid: View {
     let model: CalendarModel
-    let habits: HabitModel
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
@@ -92,8 +95,7 @@ private struct MonthGrid: View {
                     isToday: day == model.today,
                     isSelected: day == model.selectedDay,
                     isInMonth: model.isInShownMonth(day),
-                    colors: dotColors(on: day),
-                    progress: progress(on: day)
+                    colors: dotColors(on: day)
                 ) {
                     model.select(day)
                 }
@@ -103,11 +105,6 @@ private struct MonthGrid: View {
 
     private func weekday(of day: Date) -> Int {
         model.calendar.component(.weekday, from: day)
-    }
-
-    private func progress(on day: Date) -> HabitBook.Progress? {
-        let habitDay = model.habitDay(day)
-        return habitDay <= model.habitDay(model.today) ? habits.book.progress(on: habitDay) : nil
     }
 
     /// 日の下に出す点の色。予定のカレンダーの色を、重ならないように3つまで。
@@ -142,7 +139,6 @@ private struct DayCell: View {
     let isSelected: Bool
     let isInMonth: Bool
     let colors: [NSColor]
-    let progress: HabitBook.Progress?
     let select: () -> Void
 
     var body: some View {
@@ -153,10 +149,8 @@ private struct DayCell: View {
                     .foregroundStyle(foreground)
                     .frame(width: 26, height: 26)
                     .background {
-                        Circle().fill(HabitColor.fill(progress)).opacity(isInMonth ? 1 : 0.4)
                         if isSelected {
                             Circle().fill(Color.accentColor)
-                            Circle().strokeBorder(HabitColor.ring(progress), lineWidth: 2.5)
                         } else if isToday {
                             Circle().strokeBorder(Color.accentColor, lineWidth: 1.5)
                         }
@@ -173,7 +167,6 @@ private struct DayCell: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(progress.map { "習慣 \($0.done)/\($0.total)" } ?? "")
     }
 
     /// 選んでいる日（白）と今日（アクセントの色）が先。そのほかは曜日の色で、前後の月の日は薄くする。

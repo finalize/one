@@ -4,7 +4,6 @@ struct HabitSettings: View {
     let habits: HabitModel
     let calendar: Calendar
 
-    @State private var newName = ""
     @State private var removing: Habit?
 
     var body: some View {
@@ -17,28 +16,59 @@ struct HabitSettings: View {
                 }
             }
 
-            Section {
-                ForEach(habits.book.habits) { habit in
-                    row(habit)
-                }
-                HStack {
-                    TextField("新しい習慣", text: $newName, prompt: Text("新しい習慣（読書、運動など）"))
-                        .labelsHidden()
-                        .onSubmit(add)
-                    Button("足す", action: add)
-                        .disabled(trimmedNewName.isEmpty)
-                }
-            } footer: {
-                Text("する曜日を選ぶ。全部外すと休みになり、それまでの記録は残る。曜日を変えても、過ぎた日の達成や連続は変わらない。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            HabitSection(
+                habits: habits, kind: .build, calendar: calendar, title: "続けたい習慣", prompt: "読書、運動など",
+                footer: "やった日に印を付ける。選ばない曜日は休みで、連続は途切れない。全部外すと休みになり、記録は残る。",
+                remove: { removing = $0 }
+            )
+            HabitSection(
+                habits: habits, kind: .quit, calendar: calendar, title: "やめたい習慣", prompt: "夜更かし、間食など",
+                footer: "選んだ曜日は、何もしなくてもチェックが入る。やってしまった日だけ、押して外す。",
+                remove: { removing = $0 }
+            )
         }
         .alert("「\(removing?.name ?? "")」を消しますか？", isPresented: isConfirmingRemoval, presenting: removing) { habit in
             Button("消す", role: .destructive) { habits.remove(habit.id) }
             Button("やめる", role: .cancel) {}
         } message: { _ in
-            Text("これまでの記録も消える。記録を残してやめるなら、曜日を全部外す。")
+            Text("これまでの記録も消える。記録を残したまま休むなら、曜日を全部外す。")
+        }
+    }
+
+    private var isConfirmingRemoval: Binding<Bool> {
+        Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
+    }
+}
+
+private struct HabitSection: View {
+    let habits: HabitModel
+    let kind: Habit.Kind
+    let calendar: Calendar
+    let title: String
+    let prompt: String
+    let footer: String
+    let remove: (Habit) -> Void
+
+    @State private var newName = ""
+
+    var body: some View {
+        Section {
+            ForEach(habits.book.habits(kind)) { habit in
+                row(habit)
+            }
+            HStack {
+                TextField("新しい習慣", text: $newName, prompt: Text("新しい習慣（\(prompt)）"))
+                    .labelsHidden()
+                    .onSubmit(add)
+                Button("足す", action: add)
+                    .disabled(trimmedNewName.isEmpty)
+            }
+        } header: {
+            Text(title)
+        } footer: {
+            Text(footer)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -51,7 +81,7 @@ struct HabitSettings: View {
                 calendar: calendar,
                 set: { habits.setWeekday($0, $1, for: habit.id) }
             )
-            Button { removing = habit } label: {
+            Button { remove(habit) } label: {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
@@ -63,12 +93,8 @@ struct HabitSettings: View {
 
     private func add() {
         guard !trimmedNewName.isEmpty else { return }
-        habits.add(name: trimmedNewName)
+        habits.add(name: trimmedNewName, kind: kind)
         newName = ""
-    }
-
-    private var isConfirmingRemoval: Binding<Bool> {
-        Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
     }
 }
 

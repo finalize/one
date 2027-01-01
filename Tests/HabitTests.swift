@@ -1,6 +1,6 @@
 import Foundation
 
-// 習慣の判定（Habit）と保存（HabitStore）を確かめる。
+// 習慣の判定（Habit）・タイルの並び（HabitTiles）・保存（HabitStore）を確かめる。
 //
 // 実装より先に、下の決めごとだけから書いた。落ちたら期待値ではなく実装を疑う。
 // 時間帯も今日も引数で渡すので、この Mac の設定にも今の時刻にも依らない。
@@ -20,6 +20,13 @@ import Foundation
 // 11. 達成度は、その日に出ている習慣のうち、やった数。1つも出ていない日は無し。
 // 12. 保存は JSON。人が読める日付で、日の順に並ぶ。読み戻すと同じになる。
 // 13. ファイルが無ければ空。読めないファイルは上書きせず、別の名前で残す。
+// 14. やめたい習慣は、する日には何もしなくても守れたことになる。押すと、やってしまった日になる。
+// 15. やめたい習慣の連続は、やっていない日を数える。今日も数える。やってしまうと途切れる。
+// 16. 種類の無い記録（はじめの版のファイル）は、続けたい習慣として読む。
+// 17. 一覧は、続けたい習慣が先、やめたい習慣があと。
+// 18. タイルの濃さは 0〜4。守れた割合を4段に切り上げ、いちばん濃い 4 は全部守れた日だけ。
+// 19. 習慣1つのタイルは、守れたら 4、続けたい習慣をしていない日は 0、やめたい習慣をやってしまった日は別の印。
+// 20. タイルは週ごとの列で、最後の列が今日の週。週の始まりの曜日から並び、今日で終わる。
 
 private var failures = 0
 
@@ -43,8 +50,10 @@ private func listed(_ habit: Habit, from first: String, count: Int) -> String {
     return line
 }
 
-private func habit(_ name: String = "読書", from first: String, weekdays: Set<Int> = Habit.everyDay, done: [HabitDay] = []) -> Habit {
-    var h = Habit(name: name, from: day(first), weekdays: weekdays)
+private func habit(
+    _ name: String = "読書", _ kind: Habit.Kind = .build, from first: String, weekdays: Set<Int> = Habit.everyDay, done: [HabitDay] = []
+) -> Habit {
+    var h = Habit(name: name, kind: kind, from: day(first), weekdays: weekdays)
     for d in done { h.toggle(on: d, today: day("2099-12-31")) }
     return h
 }
@@ -59,7 +68,11 @@ struct HabitTests {
         toggle()
         streak()
         progress()
+        quitting()
+        tiles()
+        weeks()
         try store()
+        try firstVersionFile()
 
         print(failures == 0 ? "\nすべて通った" : "\n\(failures) 件失敗")
         exit(failures == 0 ? 0 : 1)
@@ -126,7 +139,7 @@ struct HabitTests {
         var paused = habit(from: "2027-01-04", done: HabitTests.run("2027-01-04", 2))
         paused.setWeekdays([], from: day("2027-01-06"))
         check("[6] 曜日を全部外すと、その日から出ない。前の日には出る", listed(paused, from: "2027-01-04", count: 5), "●●・・・")
-        check("[6] 休みにしても、前の記録は残る", paused.isDone(on: day("2027-01-05")), true)
+        check("[6] 休みにしても、前の記録は残る", paused.isAchieved(on: day("2027-01-05")), true)
 
         var changedAfterDone = habit(from: "2027-01-04", done: [day("2027-01-06")])
         changedAfterDone.setWeekdays([monday], from: day("2027-01-06"))
@@ -143,17 +156,17 @@ struct HabitTests {
         var h = habit(from: "2027-01-04", weekdays: [monday, wednesday, friday])
 
         h.toggle(on: today, today: today)
-        check("[8] 押すと付く", h.isDone(on: today), true)
+        check("[8] 押すと付く", h.isAchieved(on: today), true)
         h.toggle(on: today, today: today)
-        check("[8] もう一度押すと外れる", h.isDone(on: today), false)
+        check("[8] もう一度押すと外れる", h.isAchieved(on: today), false)
         h.toggle(on: day("2027-01-04"), today: today)
-        check("[8] 過ぎた日にも付けられる", h.isDone(on: day("2027-01-04")), true)
+        check("[8] 過ぎた日にも付けられる", h.isAchieved(on: day("2027-01-04")), true)
         h.toggle(on: day("2027-01-08"), today: today)
-        check("[8] 先の日には、する曜日でも付かない", h.isDone(on: day("2027-01-08")), false)
+        check("[8] 先の日には、する曜日でも付かない", h.isAchieved(on: day("2027-01-08")), false)
         h.toggle(on: day("2027-01-05"), today: today)
-        check("[8] する日でない曜日には付かない", h.isDone(on: day("2027-01-05")), false)
+        check("[8] する日でない曜日には付かない", h.isAchieved(on: day("2027-01-05")), false)
         h.toggle(on: day("2027-01-01"), today: today)
-        check("[8] 作る前の日には付かない", h.isDone(on: day("2027-01-01")), false)
+        check("[8] 作る前の日には付かない", h.isAchieved(on: day("2027-01-01")), false)
     }
 
     /// `first` から続く `count` 日。
@@ -189,6 +202,12 @@ struct HabitTests {
         widened.setWeekdays(Habit.everyDay, from: day("2027-01-12"))
         check("[5][9] 月水金から毎日に変えても、それまでの連続は消えない", widened.streak(endingOn: day("2027-01-12"), today: day("2027-01-12")), 4)
 
+        var restarted = habit(from: "2027-01-04", done: [day("2027-01-04")])
+        restarted.setWeekdays([], from: day("2027-01-04"))
+        restarted.setWeekdays(Habit.everyDay, from: day("2027-01-05"))
+        restarted.toggle(on: day("2027-01-05"), today: day("2027-01-05"))
+        check("[7][9] 足した日にやってから休みにし、翌日に再開しても、2日連続", restarted.streak(endingOn: day("2027-01-05"), today: day("2027-01-05")), 2)
+
         var narrowed = five
         narrowed.setWeekdays([friday], from: today)
         check("[5][9] 毎日から金曜だけに変えても、それまでの連続は減らない", narrowed.streak(endingOn: today, today: today), 5)
@@ -212,6 +231,122 @@ struct HabitTests {
         check("[11] 1つ残っている日", book.progress(on: monday4)?.isComplete, false)
     }
 
+    static func quitting() {
+        let today = day("2027-01-08")  // 金曜
+
+        var smoking = habit("たばこ", .quit, from: "2027-01-04")
+        check("[14] 何もしなくても、今日は守れている", smoking.isAchieved(on: today), true)
+        check("[14] 開かなかった過ぎた日も、守れている", smoking.isAchieved(on: day("2027-01-05")), true)
+        check("[14] 足す前の日は、守れた日に数えない", smoking.isAchieved(on: day("2027-01-03")), false)
+        check("[15] 足した日から今日まで5日やっていない", smoking.streak(endingOn: today, today: today), 5)
+
+        smoking.toggle(on: day("2027-01-06"), today: today)
+        check("[14] 押すと、やってしまった日になる", smoking.isAchieved(on: day("2027-01-06")), false)
+        check("[14] やってしまった日も、一覧には出す", smoking.isListed(on: day("2027-01-06")), true)
+        check("[15] やってしまった日のあと、2日やっていない", smoking.streak(endingOn: today, today: today), 2)
+        check("[15] やってしまった日から見ると 0", smoking.streak(endingOn: day("2027-01-06"), today: today), 0)
+        smoking.toggle(on: day("2027-01-06"), today: today)
+        check("[14] もう一度押すと、守れた日に戻る", smoking.streak(endingOn: today, today: today), 5)
+
+        smoking.toggle(on: today, today: today)
+        check("[15] 今日やってしまったら、今日で途切れる", smoking.streak(endingOn: today, today: today), 0)
+
+        smoking.toggle(on: today.next, today: today)
+        check("[14] 先の日には付けられない", smoking.streak(endingOn: today.next, today: today.next), 1)
+
+        // 平日だけ飲まない。1月8日は金曜、9日と10日は週末、11日は月曜
+        let weekdaysOnly = habit("お酒", .quit, from: "2027-01-08", weekdays: [2, 3, 4, 5, 6])
+        check("[15] 週末は数えず、途切れもしない", weekdaysOnly.streak(endingOn: day("2027-01-11"), today: day("2027-01-11")), 2)
+        check("[14] 休みの曜日は、守れた日に数えない", weekdaysOnly.isAchieved(on: day("2027-01-09")), false)
+
+        var changed = habit("お酒", .quit, from: "2027-01-04", done: [day("2027-01-06")])
+        changed.setWeekdays([monday], from: day("2027-01-06"))
+        check("[15] やってしまった日の曜日をあとで外しても、その日で途切れる", changed.streak(endingOn: day("2027-01-11"), today: day("2027-01-11")), 1)
+
+        let mixed = HabitBook(habits: [smoking, habit("読書", from: "2027-01-04"), habit("夜更かし", .quit, from: "2027-01-04"), habit("運動", from: "2027-01-04")])
+        check("[17] 続けたい習慣が先、やめたい習慣があと。中では足した順", mixed.listed(on: today).map(\.name), ["読書", "運動", "たばこ", "夜更かし"])
+        check("[11][14] 達成度には、守れたやめたい習慣も数える", mixed.progress(on: day("2027-01-05")), HabitBook.Progress(done: 2, total: 4))
+    }
+
+    static func tiles() {
+        let monday4 = day("2027-01-04")
+        /// `total` 個のうち `done` 個をやった日の濃さ。
+        func level(_ done: Int, of total: Int) -> HabitBook.Tile {
+            HabitBook(habits: (0..<total).map { habit(from: "2027-01-04", done: $0 < done ? [monday4] : []) }).tile(for: nil, on: monday4)
+        }
+        let table: [(done: Int, total: Int, level: Int)] = [
+            (0, 3, 0), (1, 5, 1), (1, 4, 1), (1, 3, 2), (1, 2, 2), (3, 5, 3), (3, 4, 3), (4, 5, 3), (9, 10, 3), (1, 1, 4), (5, 5, 4),
+        ]
+        for row in table {
+            check("[18] \(row.total)個のうち\(row.done)個", level(row.done, of: row.total), .level(row.level))
+        }
+
+        let reading = habit("読書", from: "2027-01-04", weekdays: [monday, tuesday], done: [monday4])
+        let smoking = habit("たばこ", .quit, from: "2027-01-04", done: [monday4])
+        let book = HabitBook(habits: [reading, smoking])
+        check("[18] 習慣の出ない日は、0 とは別", book.tile(for: nil, on: day("2027-01-03")), HabitBook.Tile.none)
+        check("[19] 続けたい習慣をやった日", book.tile(for: reading.id, on: monday4), .level(4))
+        check("[19] 続けたい習慣をしていない日", book.tile(for: reading.id, on: day("2027-01-05")), .level(0))
+        check("[19] 続けたい習慣の休みの日", book.tile(for: reading.id, on: day("2027-01-06")), HabitBook.Tile.none)
+        check("[19] やめたい習慣をやってしまった日", book.tile(for: smoking.id, on: monday4), .slipped)
+        check("[19] やめたい習慣を守れた日", book.tile(for: smoking.id, on: day("2027-01-05")), .level(4))
+        check("[19] 消した習慣を選んだままなら、全部を合わせたものを出す", book.tile(for: UUID(), on: monday4), book.tile(for: nil, on: monday4))
+    }
+
+    static func weeks() {
+        let wednesday6 = day("2027-01-06")
+        let tiles = HabitTiles(endingOn: wednesday6, firstWeekday: sunday, count: 3)
+        check("[20] 日曜始まりの3週。最後の週は水曜の今日で終わる", tiles.weeks.map { $0.map(\.text) }, [
+            ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"],
+            ["2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"],
+            ["2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06"],
+        ])
+        check("[20] 月の名前は、1日のある週に付ける", tiles.months.map { "\($0.week):\($0.month)" }, ["1:1"])
+
+        var wrong: [String] = []
+        for first in 1...7 {
+            var today = day("2027-01-01")
+            for _ in 0..<14 {
+                let weeks = HabitTiles(endingOn: today, firstWeekday: first, count: 53).weeks
+                let all = weeks.flatMap { $0 }
+                let isContinuous = zip(all, all.dropFirst()).allSatisfy { $0.next == $1 }
+                if weeks.count != 53 || all.last != today || !isContinuous
+                    || !weeks.allSatisfy({ $0.first?.weekday == first }) || !weeks.dropLast().allSatisfy({ $0.count == 7 }) {
+                    wrong.append("週の始まり\(first) 今日\(today.text)")
+                }
+                today = today.next
+            }
+        }
+        check("[20] どの曜日始まり・どの曜日の今日でも、53週が1日ずつ続いて今日で終わる", wrong, [])
+
+        for zone in ["Asia/Tokyo", "America/New_York", "Pacific/Auckland"].map({ TimeZone(identifier: $0)! }) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let mismatched = run("2026-01-01", 1096).filter { d in
+                let start = d.start(in: calendar)
+                return calendar.startOfDay(for: start) != start || HabitDay(start, timeZone: zone) != d
+            }
+            check("[20] タイルの日は、月の表と同じその日の 0:00 に戻せる（\(zone.identifier)、3年ぶん）", mismatched.map(\.text), [])
+        }
+    }
+
+    static func firstVersionFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "HabitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = HabitStore(file: folder.appending(path: "habits.json"))
+        try Data("""
+        {"habits":[{"id":"00000000-0000-0000-0000-000000000001","name":"読書","done":["2027-01-04"],
+        "schedule":[{"from":"2027-01-04","weekdays":[1,2,3,4,5,6,7]}]}]}
+        """.utf8).write(to: store.file)
+
+        let habit = (try? store.load())?.habits.first
+        check("[16] 種類の無い記録も読める", habit?.name, "読書")
+        check("[16] 続けたい習慣になる", habit?.kind, .build)
+        check("[16] やった日はそのまま", habit?.isAchieved(on: day("2027-01-04")), true)
+        check("[16] やっていない日を、守れたことにしない", habit?.isAchieved(on: day("2027-01-05")), false)
+    }
+
     static func store() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "HabitTests-\(UUID().uuidString)")
@@ -223,7 +358,7 @@ struct HabitTests {
         var reading = Habit(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, name: "読書", from: day("2027-01-04"), weekdays: [friday, monday])
         for text in ["2027-01-11", "2027-01-04", "2027-01-08"] { reading.toggle(on: day(text), today: day("2027-01-11")) }
         reading.setWeekdays([sunday], from: day("2027-01-12"))
-        let book = HabitBook(habits: [reading, habit("日記", from: "2027-01-04")])
+        let book = HabitBook(habits: [reading, habit("たばこ", .quit, from: "2027-01-04", done: [day("2027-01-05")])])
         try store.save(book)
         check("[12] フォルダが無くても作って保存し、読み戻すと同じ", try store.load(), book)
 

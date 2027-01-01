@@ -176,6 +176,8 @@ final class CalendarModel {
         }
     }
 
+    func select(_ day: HabitDay) { select(day.start(in: calendar)) }
+
     private func moveMonth(by value: Int) {
         guard let next = calendar.date(byAdding: .month, value: value, to: month) else { return }
         month = next
