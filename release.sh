@@ -23,7 +23,7 @@ BUILT=build/Build/Products/Release/One.app
 #
 # install.sh と違って、証明書が無くても作らない。作った証明書は今までのものとは
 # 別物なので、どのみち下の突き合わせで止まる。
-CERT_ROOT=7146da4016873ab463b014b4668e70fc11a1b9c2
+CERT_ROOT=c1289adcdf1e3266f9b25124654a6dead35f162f
 
 if ! security find-identity -p codesigning 2>/dev/null | grep -q "LR Code Signing"; then
   echo "署名用の証明書「LR Code Signing」がこの端末に無い。" >&2
