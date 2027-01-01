@@ -14,12 +14,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var trackpad: TrackpadModel!
     private var mirror: MirrorModel!
     private var calendarModel: CalendarModel!
+    private var habits: HabitModel!
     private var monitor: MonitorModel!
     private var calendar: CalendarController!
     private var settings: SettingsWindow!
     private var statusItem: StatusItemController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = EditMenu.make()
+
         windows = WindowModel()
         trackpad = TrackpadModel()
         input = InputModel()
@@ -35,12 +38,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         mirror = MirrorModel()
         calendarModel = CalendarModel()
+        habits = HabitModel()
         monitor = MonitorModel()
-        calendar = CalendarController(model: calendarModel)
+        calendar = CalendarController(model: calendarModel, habits: habits)
         settings = SettingsWindow(
             model: model, input: input, windows: windows, trackpad: trackpad, mirror: mirror, calendar: calendarModel,
-            monitor: monitor
+            habits: habits, monitor: monitor
         )
+        // 小窓はメニューと同じ階層にいて、設定の窓の上に残ってしまうので、閉じてから開く。
+        habits.onEdit = { [unowned self] in
+            calendar.hide()
+            settings.showHabits()
+        }
         let menu = StatusMenu(model: model, windows: windows, mirror: mirror, monitor: monitor, settings: settings)
         statusItem = StatusItemController(model: model, input: input, monitor: monitor, calendar: calendar, menu: menu)
     }

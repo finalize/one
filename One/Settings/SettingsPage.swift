@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 設定の窓の各タブの形をそろえる。窓とタブそのものは `SettingsWindow` が AppKit で組み、
 /// 各タブの中身はそれぞれの機能のフォルダにある（`GeneralSettings`・`InputSettings`・
-/// `WindowSettings`・`TrackpadSettings`・`MirrorSettings`・`CalendarSettings`・`MonitorSettings`）。
+/// `WindowSettings`・`TrackpadSettings`・`MirrorSettings`・`CalendarSettings`・`HabitSettings`・`MonitorSettings`）。
 ///
 /// 前は SwiftUI の `Settings` シーンの中に `TabView` を置いていた。アイコンの左右の
 /// クリックを見分けるためにメニューバーの部分を AppKit にしたところ、`Settings` シーンを
@@ -17,9 +17,10 @@ extension View {
     ///
     /// `.grouped` は、システム設定と同じ「角の丸い箱に項目を並べる」見た目。幅は固定し、
     /// 高さは中身に任せる。窓はこの大きさに合わせて、タブを切り替えるたびに伸び縮みする。
+    /// 幅は8つのタブが入りきる大きさ。460 だと、入らない2つが隠れる。
     func settingsPage() -> some View {
         formStyle(.grouped)
-            .frame(width: 460)
+            .frame(width: 520)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// 鏡の窓（`MirrorPanel`）と同じく、フォーカスを奪わないパネル（`.nonactivatingPanel`）。
 /// 開いても前面のアプリは変わらない。違うのは、枠もタイトルバーも無い（`.borderless`）こと。
-/// 大きさを変えることも動かすことも無いので、タイトルバーの形を借りる理由が無い。
+/// 手で大きさを変えることも動かすことも無いので、タイトルバーの形を借りる理由が無い。
 /// 角の丸みと、後ろが透ける地は `NSVisualEffectView` に持たせる。
 ///
 /// Esc と ⌘W で閉じるのは、元の `DismissablePanel` がする。
@@ -57,6 +57,8 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
 @MainActor
 final class CalendarController {
     private let model: CalendarModel
+    private let habits: HabitModel
+    private let content: NSView
     private let panel: CalendarPanel
     private let outsideClicks = OutsideClickWatcher()
 
@@ -70,9 +72,11 @@ final class CalendarController {
         set { outsideClicks.ignoredArea = newValue }
     }
 
-    init(model: CalendarModel) {
+    init(model: CalendarModel, habits: HabitModel) {
         self.model = model
-        panel = CalendarPanel(content: FirstMouseHostingView(rootView: CalendarView(model: model)))
+        self.habits = habits
+        content = FirstMouseHostingView(rootView: CalendarView(model: model, habits: habits))
+        panel = CalendarPanel(content: content)
         panel.onRequestHide = { [weak self] in self?.hide() }
         outsideClicks.onClick = { [weak self] in self?.hide() }
         model.onOpenedOtherApp = { [weak self] in self?.hide() }
@@ -87,17 +91,31 @@ final class CalendarController {
 
     func show(below anchor: NSRect, on screen: NSScreen) {
         model.prepareToShow()
+        let margin: CGFloat = 6
         let frame = PanelPlacement.frame(
-            size: panel.frame.size,
+            size: fittingSize(maxHeight: screen.visibleFrame.height - margin * 2),
             anchorMidX: anchor.midX,
             visibleFrame: screen.visibleFrame,
-            margin: 6
+            margin: margin
         )
         panel.setFrame(frame, display: false)
         // 鏡と同じく、One は前面のアプリではないので前に出してからキーにする（Esc を受けるため）。
         panel.orderFrontRegardless()
         panel.makeKey()
         outsideClicks.isActive = true
+    }
+
+    /// 習慣の数で高さが変わるので、開くたびに測る。低い画面では、下が切れないところまで習慣の行を減らす。
+    private func fittingSize(maxHeight: CGFloat) -> NSSize {
+        var size = NSSize.zero
+        for rows in stride(from: HabitModel.maxRows, through: 1, by: -1) {
+            habits.prepareToShow(maxRows: rows)
+            // 先に並べ直させないと、前に開いたときの高さが返る。
+            content.layoutSubtreeIfNeeded()
+            size = content.fittingSize
+            if size.height <= maxHeight { break }
+        }
+        return size
     }
 
     func hide() {

@@ -6,7 +6,7 @@ import ServiceManagement
 ///
 /// 機能ごとの状態は、それぞれの Model にある（英かなは `InputModel`、ウィンドウは `WindowModel`、
 /// トラックパッドの端は `TrackpadModel`、鏡は `MirrorModel`、カレンダーは `CalendarModel`、
-/// モニタは `MonitorModel`）。
+/// 習慣は `HabitModel`、モニタは `MonitorModel`）。
 ///
 /// `@Observable` を付けると、この class のプロパティを読んだ View が
 /// そのプロパティが変わったときだけ描き直される。React の state + 再レンダリングに

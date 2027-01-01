@@ -1,20 +1,28 @@
 import SwiftUI
 
-/// カレンダーの小窓の中身。上に月の表、下に選んだ日の予定。
+/// カレンダーの小窓の中身。上に月の表、下に選んだ日の習慣と予定。
 ///
-/// 大きさはいつも同じにしてある。表はいつも 6 週（`CalendarGrid.weeks`）、予定の欄は
+/// 開いている間、大きさは変わらない。表はいつも 6 週（`CalendarGrid.weeks`）、予定の欄は
 /// 高さを決めて中でスクロールさせる。中身に合わせて窓が伸び縮みすると、月を送るボタンの
 /// 位置がずれて続けて押せないし、アイコンの下に置き直す手間も増える。
 struct CalendarView: View {
     let model: CalendarModel
+    let habits: HabitModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            MonthGrid(model: model)
+            MonthGrid(model: model, habits: habits)
             Divider()
+            Text(model.selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)))
+                .font(.subheadline.weight(.semibold))
+            if habits.rows > 0 {
+                HabitList(habits: habits, day: model.habitDay(model.selectedDay), today: model.habitDay(model.today))
+                Divider()
+            }
             DayEvents(model: model)
             HStack {
+                editHabits
                 Spacer()
                 Button("カレンダーを開く") { model.openCalendarApp() }
                     .buttonStyle(.link)
@@ -23,6 +31,19 @@ struct CalendarView: View {
         }
         .padding(14)
         .frame(width: 280)
+    }
+
+    private var editHabits: some View {
+        Button { habits.onEdit?() } label: {
+            if habits.problem != nil {
+                Label("習慣の記録に問題があります", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            } else {
+                Text(habits.book.habits.isEmpty ? "習慣を足す…" : "習慣を編集…")
+            }
+        }
+        .buttonStyle(.link)
+        .font(.caption)
     }
 
     private var header: some View {
@@ -47,6 +68,7 @@ struct CalendarView: View {
 
 private struct MonthGrid: View {
     let model: CalendarModel
+    let habits: HabitModel
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
@@ -70,7 +92,8 @@ private struct MonthGrid: View {
                     isToday: day == model.today,
                     isSelected: day == model.selectedDay,
                     isInMonth: model.isInShownMonth(day),
-                    colors: dotColors(on: day)
+                    colors: dotColors(on: day),
+                    progress: progress(on: day)
                 ) {
                     model.select(day)
                 }
@@ -80,6 +103,11 @@ private struct MonthGrid: View {
 
     private func weekday(of day: Date) -> Int {
         model.calendar.component(.weekday, from: day)
+    }
+
+    private func progress(on day: Date) -> HabitBook.Progress? {
+        let habitDay = model.habitDay(day)
+        return habitDay <= model.habitDay(model.today) ? habits.book.progress(on: habitDay) : nil
     }
 
     /// 日の下に出す点の色。予定のカレンダーの色を、重ならないように3つまで。
@@ -114,6 +142,7 @@ private struct DayCell: View {
     let isSelected: Bool
     let isInMonth: Bool
     let colors: [NSColor]
+    let progress: HabitBook.Progress?
     let select: () -> Void
 
     var body: some View {
@@ -124,8 +153,10 @@ private struct DayCell: View {
                     .foregroundStyle(foreground)
                     .frame(width: 26, height: 26)
                     .background {
+                        Circle().fill(HabitColor.fill(progress)).opacity(isInMonth ? 1 : 0.4)
                         if isSelected {
                             Circle().fill(Color.accentColor)
+                            Circle().strokeBorder(HabitColor.ring(progress), lineWidth: 2.5)
                         } else if isToday {
                             Circle().strokeBorder(Color.accentColor, lineWidth: 1.5)
                         }
@@ -142,6 +173,7 @@ private struct DayCell: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(progress.map { "習慣 \($0.done)/\($0.total)" } ?? "")
     }
 
     /// 選んでいる日（白）と今日（アクセントの色）が先。そのほかは曜日の色で、前後の月の日は薄くする。
@@ -157,13 +189,9 @@ private struct DayEvents: View {
     let model: CalendarModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(model.selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)))
-                .font(.subheadline.weight(.semibold))
-            content
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(height: 150, alignment: .top)
-        }
+        content
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: 150, alignment: .top)
     }
 
     @ViewBuilder private var content: some View {

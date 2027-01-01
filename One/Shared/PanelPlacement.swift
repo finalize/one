@@ -4,7 +4,7 @@ import CoreGraphics
 enum PanelPlacement {
     /// 基準の真下、メニューバーのすぐ下に、画面からはみ出さないように置く。
     ///
-    /// - size: 出したい大きさ（前回使っていた大きさ）
+    /// - size: 出したい大きさ（鏡は前回使っていた大きさ、カレンダーは中身に合う大きさ）
     /// - anchorMidX: 窓の真ん中を揃える x。ノッチの中心か、メニューバーのアイコンの中心
     /// - visibleFrame: `NSScreen.visibleFrame`。メニューバーと Dock を除いた範囲
     ///

@@ -108,6 +108,8 @@ final class CalendarModel {
 
     func isHoliday(_ day: Date) -> Bool { holidays.contains(day) }
 
+    func habitDay(_ day: Date) -> HabitDay { HabitDay(day, timeZone: calendar.timeZone) }
+
     // MARK: - 設定の窓から
 
     /// 設定の窓を開いたときに呼ぶ。許可の状態とカレンダーの一覧を読み直す。

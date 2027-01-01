@@ -14,13 +14,14 @@ final class SettingsWindow {
     private let trackpad: TrackpadModel
     private let mirror: MirrorModel
     private let calendar: CalendarModel
+    private let habits: HabitModel
     private let monitor: MonitorModel
-    /// 閉じても捨てずに持っておく。次に開いたとき、前に見ていたタブのまま出る。
+    /// 閉じても捨てずに持っておく。次に `show()` で開いたとき、前に見ていたタブのまま出る。
     private var window: NSWindow?
 
     init(
         model: AppModel, input: InputModel, windows: WindowModel, trackpad: TrackpadModel, mirror: MirrorModel,
-        calendar: CalendarModel, monitor: MonitorModel
+        calendar: CalendarModel, habits: HabitModel, monitor: MonitorModel
     ) {
         self.model = model
         self.input = input
@@ -28,6 +29,7 @@ final class SettingsWindow {
         self.trackpad = trackpad
         self.mirror = mirror
         self.calendar = calendar
+        self.habits = habits
         self.monitor = monitor
     }
 
@@ -42,8 +44,17 @@ final class SettingsWindow {
         window.makeKeyAndOrderFront(nil)
     }
 
+    func showHabits() {
+        show()
+        guard let tabs = window?.contentViewController as? NSTabViewController,
+              let index = tabs.tabViewItems.firstIndex(where: { $0.label == Self.habitsLabel }) else { return }
+        tabs.selectedTabViewItemIndex = index
+    }
+
+    private static let habitsLabel = "習慣"
+
     private func makeWindow() -> NSWindow {
-        let tabs = SettingsTabs()
+        let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(page("一般", "gearshape", GeneralSettings(model: model, calendar: calendar)))
         tabs.addTabViewItem(page("英かな", "command", InputSettings(input: input)))
@@ -51,6 +62,7 @@ final class SettingsWindow {
         tabs.addTabViewItem(page("トラックパッド", "rectangle.and.hand.point.up.left", TrackpadSettings(trackpad: trackpad)))
         tabs.addTabViewItem(page("鏡", "web.camera", MirrorSettings(mirror: mirror)))
         tabs.addTabViewItem(page("カレンダー", "calendar", CalendarSettings(model: model, calendar: calendar)))
+        tabs.addTabViewItem(page(Self.habitsLabel, "checkmark.circle", HabitSettings(habits: habits, calendar: calendar.calendar)))
         tabs.addTabViewItem(page("モニタ", "gauge.with.dots.needle.33percent", MonitorSettings(monitor: monitor)))
 
         let window = NSWindow(contentViewController: tabs)
@@ -66,17 +78,11 @@ final class SettingsWindow {
         let host = NSHostingController(rootView: content.settingsPage())
         // SwiftUI の中身の大きさを、窓の大きさの手がかり（preferredContentSize）として外へ伝える。
         host.sizingOptions = [.preferredContentSize]
+        // 窓の題は、選んだタブの中身の題になる。無いと「Untitled」になる。
+        host.title = label
         let item = NSTabViewItem(viewController: host)
         item.label = label
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
         return item
-    }
-}
-
-/// タブを切り替えたら、窓の題を今のタブの名前にする（システム設定の各アプリと同じ）。
-private final class SettingsTabs: NSTabViewController {
-    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        super.tabView(tabView, didSelect: tabViewItem)
-        view.window?.title = tabViewItem?.label ?? ""
     }
 }
